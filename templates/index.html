@@ -1,0 +1,1030 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>HepatoScan AI — ResUnet Liver & Tumor Segmentation</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&family=Share+Tech+Mono&family=Exo+2:wght@300;400;600&display=swap');
+
+  :root {
+    --bg:      #060d1f;
+    --surface: #0d1a35;
+    --card:    #0f2040;
+    --border:  #1a3a6a;
+    --accent:  #00d4ff;
+    --accent2: #00ff9d;
+    --accent3: #ff4d6a;
+    --text:    #c8deff;
+    --muted:   #5a7fa8;
+    --glow:    0 0 20px rgba(0,212,255,.35);
+    --glow2:   0 0 20px rgba(0,255,157,.3);
+  }
+
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'Exo 2', sans-serif;
+    font-weight: 300;
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  body::before {
+    content: '';
+    position: fixed; inset: 0;
+    background-image:
+      linear-gradient(rgba(0,212,255,.04) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(0,212,255,.04) 1px, transparent 1px);
+    background-size: 40px 40px;
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  /* ── NAV ── */
+  nav {
+    position: sticky; top: 0; z-index: 100;
+    background: rgba(6,13,31,.94);
+    backdrop-filter: blur(14px);
+    border-bottom: 1px solid var(--border);
+    padding: 0 2rem;
+    display: flex; align-items: center; justify-content: space-between;
+    height: 64px;
+  }
+  .nav-logo {
+    font-family: 'Orbitron', monospace;
+    font-size: 1.1rem; font-weight: 700;
+    color: var(--accent); letter-spacing: 2px;
+    text-shadow: var(--glow);
+  }
+  .nav-logo span { color: var(--accent2); }
+  .nav-tabs { display: flex; list-style: none; }
+  .nav-tabs li button {
+    background: none; border: none; cursor: pointer;
+    color: var(--muted);
+    font-family: 'Share Tech Mono', monospace;
+    font-size: .82rem; letter-spacing: 1px;
+    padding: .5rem 1.2rem;
+    border-bottom: 2px solid transparent;
+    transition: color .2s, border-color .2s;
+  }
+  .nav-tabs li button:hover,
+  .nav-tabs li button.active { color: var(--accent); border-bottom-color: var(--accent); }
+  .nav-badge {
+    font-family: 'Share Tech Mono', monospace;
+    font-size: .72rem; color: var(--muted); letter-spacing: 1px;
+  }
+
+  /* ── SECTIONS ── */
+  section { display: none; }
+  section.active { display: block; }
+
+  /* ── HERO ── */
+  .hero {
+    position: relative;
+    padding: 5rem 2rem 3rem;
+    text-align: center;
+    z-index: 1;
+  }
+  .hero-eyebrow {
+    font-family: 'Share Tech Mono', monospace;
+    font-size: .75rem; letter-spacing: 4px;
+    color: var(--accent2); margin-bottom: 1rem;
+    text-transform: uppercase;
+  }
+  .hero h1 {
+    font-family: 'Orbitron', monospace;
+    font-size: clamp(1.6rem, 4vw, 2.8rem);
+    font-weight: 900; line-height: 1.2;
+    color: #fff;
+    text-shadow: 0 0 40px rgba(0,212,255,.4);
+    margin-bottom: 1.2rem;
+  }
+  .hero h1 .hl { color: var(--accent); }
+  .hero-sub {
+    font-size: 1rem; color: var(--muted);
+    max-width: 700px; margin: 0 auto 2.5rem;
+    line-height: 1.75;
+  }
+  .hero-sub strong { color: var(--text); }
+  .hero-chips {
+    display: flex; flex-wrap: wrap; gap: .6rem;
+    justify-content: center; margin-bottom: 2.5rem;
+  }
+  .chip {
+    border: 1px solid var(--border); border-radius: 99px;
+    padding: .3rem .9rem;
+    font-family: 'Share Tech Mono', monospace;
+    font-size: .72rem; color: var(--accent); letter-spacing: 1px;
+    background: rgba(0,212,255,.06);
+  }
+
+  /* ── STAT CARDS ── */
+  .stat-row {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
+    gap: 1rem;
+    max-width: 940px; margin: 0 auto 3rem;
+    padding: 0 1.5rem;
+  }
+  .stat-card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 1.2rem 1rem; text-align: center;
+  }
+  .stat-card .val {
+    font-family: 'Orbitron', monospace;
+    font-size: 1.6rem; font-weight: 700;
+    color: var(--accent); text-shadow: var(--glow);
+  }
+  .stat-card .val.green { color: var(--accent2); text-shadow: var(--glow2); }
+  .stat-card .lbl {
+    font-family: 'Share Tech Mono', monospace;
+    font-size: .68rem; color: var(--muted);
+    margin-top: .3rem; letter-spacing: 1px;
+  }
+
+  /* ── SECTION HEADER ── */
+  .section-head {
+    font-family: 'Orbitron', monospace;
+    font-size: 1rem; font-weight: 700;
+    color: var(--accent); letter-spacing: 3px;
+    text-transform: uppercase;
+    margin-bottom: 1.5rem;
+    display: flex; align-items: center; gap: .8rem;
+  }
+  .section-head::after {
+    content: ''; flex: 1; height: 1px;
+    background: linear-gradient(90deg, var(--border), transparent);
+  }
+
+  /* ── PIPELINE ── */
+  .pipeline-section {
+    max-width: 980px; margin: 0 auto;
+    padding: 0 2rem 3.5rem;
+    z-index: 1; position: relative;
+  }
+  .pipeline {
+    display: flex; align-items: stretch; gap: 0;
+    overflow-x: auto; padding-bottom: .5rem;
+  }
+  .pipeline-step {
+    flex: 1; min-width: 110px;
+    background: var(--card);
+    border: 1px solid var(--border); border-radius: 8px;
+    padding: 1rem .8rem; text-align: center;
+    position: relative;
+  }
+  .pipeline-step:not(:last-child)::after {
+    content: '→';
+    position: absolute; right: -16px; top: 50%; transform: translateY(-50%);
+    color: var(--accent); font-size: 1rem; z-index: 2;
+  }
+  .pipeline-step + .pipeline-step { margin-left: 20px; }
+  .pipeline-step .icon { font-size: 1.6rem; margin-bottom: .4rem; }
+  .pipeline-step .name {
+    font-family: 'Share Tech Mono', monospace;
+    font-size: .68rem; color: var(--accent); letter-spacing: 1px;
+  }
+  .pipeline-step .desc {
+    font-size: .65rem; color: var(--muted);
+    margin-top: .3rem; line-height: 1.4;
+  }
+
+  /* ── INFO GRID ── */
+  .info-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+    gap: 1rem;
+    max-width: 980px; margin: 0 auto;
+    padding: 0 2rem 4rem;
+    z-index: 1; position: relative;
+  }
+  .info-card {
+    background: var(--card);
+    border: 1px solid var(--border); border-radius: 10px;
+    padding: 1.4rem;
+  }
+  .info-card h3 {
+    font-family: 'Orbitron', monospace;
+    font-size: .82rem; color: var(--accent);
+    letter-spacing: 2px; margin-bottom: .8rem;
+  }
+  .info-card p, .info-card li {
+    font-size: .82rem; color: var(--muted); line-height: 1.65;
+  }
+  .info-card ul { list-style: none; }
+  .info-card ul li::before { content: '▸ '; color: var(--accent2); }
+
+  /* ── OBJECTIVE BOX ── */
+  .obj-box {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-left: 3px solid var(--accent);
+    border-radius: 10px;
+    padding: 1.4rem 1.6rem;
+    margin: 0 2rem 2rem;
+    max-width: 940px; margin-left: auto; margin-right: auto;
+    z-index: 1; position: relative;
+  }
+  .obj-box h3 {
+    font-family: 'Orbitron', monospace;
+    font-size: .85rem; color: var(--accent);
+    letter-spacing: 2px; margin-bottom: .8rem;
+  }
+  .obj-box ol {
+    padding-left: 1.2rem;
+  }
+  .obj-box ol li {
+    font-size: .83rem; color: var(--muted);
+    line-height: 1.7; margin-bottom: .3rem;
+  }
+
+  /* ── UPLOAD ── */
+  .upload-wrap {
+    max-width: 760px; margin: 3rem auto;
+    padding: 0 2rem;
+    z-index: 1; position: relative;
+  }
+  .drop-zone {
+    border: 2px dashed var(--border); border-radius: 14px;
+    padding: 3.5rem 2rem; text-align: center;
+    cursor: pointer;
+    transition: border-color .25s, background .25s;
+    background: var(--card);
+  }
+  .drop-zone:hover, .drop-zone.drag-over {
+    border-color: var(--accent);
+    background: rgba(0,212,255,.05);
+  }
+  .drop-icon { font-size: 3rem; margin-bottom: 1rem; }
+  .drop-title {
+    font-family: 'Orbitron', monospace;
+    font-size: 1rem; color: var(--text); margin-bottom: .5rem;
+  }
+  .drop-hint { font-size: .8rem; color: var(--muted); }
+  .file-chosen {
+    margin-top: 1rem;
+    font-family: 'Share Tech Mono', monospace;
+    font-size: .8rem; color: var(--accent2);
+  }
+  #fileInput { display: none; }
+
+  .btn-run {
+    display: block; width: 100%;
+    margin-top: 1.4rem; padding: 1rem;
+    background: linear-gradient(90deg, #00a8d4, #00d4ff);
+    border: none; border-radius: 10px;
+    font-family: 'Orbitron', monospace;
+    font-size: .9rem; font-weight: 700;
+    letter-spacing: 2px; color: var(--bg);
+    cursor: pointer;
+    transition: opacity .2s, transform .15s;
+    box-shadow: 0 0 30px rgba(0,212,255,.3);
+  }
+  .btn-run:hover { opacity: .88; transform: translateY(-1px); }
+  .btn-run:disabled { opacity: .4; cursor: not-allowed; transform: none; }
+
+  /* ── PROGRESS ── */
+  .progress-wrap { margin-top: 1.4rem; display: none; }
+  .progress-bar-track {
+    height: 6px; background: var(--surface);
+    border-radius: 99px; overflow: hidden;
+  }
+  .progress-bar-fill {
+    height: 100%;
+    background: linear-gradient(90deg, var(--accent), var(--accent2));
+    border-radius: 99px; width: 0%;
+    transition: width .4s ease;
+    animation: pulse-bar 2s ease-in-out infinite;
+  }
+  @keyframes pulse-bar {
+    0%, 100% { opacity: 1; } 50% { opacity: .55; }
+  }
+  .progress-label {
+    font-family: 'Share Tech Mono', monospace;
+    font-size: .75rem; color: var(--muted);
+    margin-top: .6rem; text-align: center; letter-spacing: 1px;
+  }
+
+  /* ── RESULTS ── */
+  .results-wrap {
+    max-width: 980px; margin: 2rem auto 4rem;
+    padding: 0 2rem;
+    z-index: 1; position: relative;
+  }
+  .result-stats {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(145px, 1fr));
+    gap: 1rem; margin-bottom: 2rem;
+  }
+  .r-stat {
+    background: var(--card);
+    border: 1px solid var(--border); border-radius: 10px;
+    padding: 1rem; text-align: center;
+  }
+  .r-stat .rv {
+    font-family: 'Orbitron', monospace;
+    font-size: 1.3rem; font-weight: 700; color: var(--accent);
+  }
+  .r-stat .rv.danger { color: var(--accent3); }
+  .r-stat .rv.safe   { color: var(--accent2); }
+  .r-stat .rl {
+    font-family: 'Share Tech Mono', monospace;
+    font-size: .65rem; color: var(--muted);
+    margin-top: .25rem; letter-spacing: 1px;
+  }
+  .slice-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(290px, 1fr));
+    gap: 1rem;
+  }
+  .slice-card {
+    background: var(--card);
+    border: 1px solid var(--border); border-radius: 10px;
+    overflow: hidden;
+  }
+  .slice-card img { width: 100%; display: block; }
+  .legend {
+    display: flex; gap: 1.2rem;
+    padding: .7rem 1rem;
+    border-top: 1px solid var(--border);
+    font-family: 'Share Tech Mono', monospace;
+    font-size: .7rem; color: var(--muted);
+  }
+  .legend span { display: flex; align-items: center; gap: .4rem; }
+  .dot { width: 10px; height: 10px; border-radius: 50%; }
+
+  /* ── ABOUT ── */
+  .about-wrap {
+    max-width: 880px; margin: 0 auto;
+    padding: 3rem 2rem 5rem;
+    z-index: 1; position: relative;
+  }
+  .about-hero-title {
+    font-family: 'Orbitron', monospace;
+    font-size: clamp(1rem, 3vw, 1.5rem);
+    font-weight: 900; color: var(--accent);
+    text-align: center; letter-spacing: 2px;
+    margin-bottom: .4rem; text-transform: uppercase;
+  }
+  .about-sub-title {
+    text-align: center; color: var(--muted);
+    font-size: .8rem;
+    font-family: 'Share Tech Mono', monospace;
+    letter-spacing: 2px; margin-bottom: 2.5rem;
+  }
+  .abstract-box {
+    background: var(--card);
+    border: 1px solid var(--border); border-radius: 10px;
+    padding: 1.4rem;
+    font-size: .83rem; color: var(--muted);
+    line-height: 1.78; margin-bottom: 2rem;
+  }
+  .abstract-box h4 {
+    font-family: 'Orbitron', monospace;
+    font-size: .8rem; color: var(--accent);
+    letter-spacing: 2px; margin-bottom: .8rem;
+  }
+  .team-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+    gap: 1rem; margin-bottom: 2.5rem;
+  }
+  .team-card {
+    background: var(--card);
+    border: 1px solid var(--border); border-radius: 10px;
+    padding: 1.2rem; text-align: center;
+  }
+  .team-card .avatar {
+    width: 56px; height: 56px; border-radius: 50%;
+    background: linear-gradient(135deg, var(--accent), var(--accent2));
+    display: flex; align-items: center; justify-content: center;
+    font-family: 'Orbitron', monospace;
+    font-size: 1.3rem; font-weight: 900; color: var(--bg);
+    margin: 0 auto .8rem;
+  }
+  .team-card .tname {
+    font-family: 'Exo 2', sans-serif;
+    font-weight: 600; font-size: .88rem;
+    color: var(--text); margin-bottom: .25rem;
+  }
+  .team-card .tid {
+    font-family: 'Share Tech Mono', monospace;
+    font-size: .7rem; color: var(--muted); letter-spacing: 1px;
+  }
+  .guide-box {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-left: 3px solid var(--accent2);
+    border-radius: 10px;
+    padding: 1.2rem 1.4rem; margin-bottom: 2.5rem;
+    font-size: .85rem; color: var(--muted); line-height: 1.75;
+  }
+  .guide-box strong { color: var(--text); }
+  .metrics-table {
+    width: 100%; border-collapse: collapse;
+    margin-bottom: 2rem; font-size: .82rem;
+  }
+  .metrics-table th {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    padding: .7rem 1rem;
+    font-family: 'Share Tech Mono', monospace;
+    font-size: .7rem; color: var(--accent);
+    letter-spacing: 1px; text-align: left;
+  }
+  .metrics-table td {
+    border: 1px solid var(--border);
+    padding: .65rem 1rem; color: var(--muted);
+  }
+  .metrics-table tr:nth-child(even) td { background: rgba(255,255,255,.02); }
+  .metrics-table .best td { color: var(--accent2); font-weight: 600; }
+
+  /* ── ERROR ── */
+  .err-box {
+    background: rgba(255,77,106,.08);
+    border: 1px solid var(--accent3); border-radius: 10px;
+    padding: 1rem 1.4rem;
+    font-family: 'Share Tech Mono', monospace;
+    font-size: .8rem; color: var(--accent3);
+    display: none; margin-top: 1rem;
+  }
+
+  /* ── FOOTER ── */
+  footer {
+    border-top: 1px solid var(--border);
+    padding: 1.5rem 2rem; text-align: center;
+    font-family: 'Share Tech Mono', monospace;
+    font-size: .7rem; color: var(--muted); letter-spacing: 1px;
+    z-index: 1; position: relative;
+  }
+</style>
+</head>
+<body>
+
+<!-- NAV -->
+<nav>
+  <div class="nav-logo">Hepato<span>Scan</span> AI</div>
+  <ul class="nav-tabs">
+    <li><button class="active" onclick="showTab('overview',this)">OVERVIEW</button></li>
+    <li><button onclick="showTab('segment',this)">SEGMENTATION</button></li>
+    <li><button onclick="showTab('about',this)">PROJECT INFO</button></li>
+  </ul>
+  <div class="nav-badge">ResUnet · NIfTI · Post-TACE</div>
+</nav>
+
+<!-- ═══════════════════ OVERVIEW ═══════════════════ -->
+<section id="overview" class="active">
+
+  <div class="hero">
+    <div class="hero-eyebrow">SRM Institute of Science and Technology · Biomedical Engineering · 2026</div>
+    <h1>
+      Automated Post-TACE<br>
+      <span class="hl">Liver &amp; Tumor Segmentation</span><br>
+      Using <span class="hl">ResUnet</span>
+    </h1>
+    <p class="hero-sub">
+      A vessel-aware longitudinal imaging framework for evaluating treatment response and predicting
+      tumor progression in <strong>Hepatocellular Carcinoma (HCC)</strong> patients following
+      <strong>Transarterial Chemoembolization (TACE)</strong> — integrating ResUnet-based
+      liver localization, nnU-Net tumor segmentation, hepato-connectome graph modeling,
+      and a Longitudinal Transformer for mRECIST classification.
+    </p>
+    <div class="hero-chips">
+      <span class="chip">ResUnet Segmentation</span>
+      <span class="chip">nnU-Net Tumor Seg</span>
+      <span class="chip">Hepato-Connectome Graph</span>
+      <span class="chip">Longitudinal Transformer</span>
+      <span class="chip">mRECIST Classification</span>
+      <span class="chip">Vessel-Aware Modeling</span>
+      <span class="chip">Random Forest · 92% Acc</span>
+      <span class="chip">3D NIfTI CT Scans</span>
+    </div>
+  </div>
+
+  <!-- METRICS -->
+  <div class="stat-row">
+    <div class="stat-card">
+      <div class="val">0.89</div>
+      <div class="lbl">ResUnet LIVER DSC</div>
+    </div>
+    <div class="stat-card">
+      <div class="val green">95%</div>
+      <div class="lbl">ResUnet LIVER ACCURACY</div>
+    </div>
+    <div class="stat-card">
+      <div class="val">0.86</div>
+      <div class="lbl">nnU-Net TUMOR DSC</div>
+    </div>
+    <div class="stat-card">
+      <div class="val green">92%</div>
+      <div class="lbl">TUMOR SEG ACCURACY</div>
+    </div>
+    <div class="stat-card">
+      <div class="val">0.93</div>
+      <div class="lbl">AUC-ROC (INTEGRATED)</div>
+    </div>
+    <div class="stat-card">
+      <div class="val green">94.3%</div>
+      <div class="lbl">RESPONSE PREDICTION</div>
+    </div>
+  </div>
+
+  <!-- PIPELINE -->
+  <div class="pipeline-section">
+    <div class="section-head">ResUnet Processing Pipeline</div>
+    <div class="pipeline">
+      <div class="pipeline-step">
+        <div class="icon">📂</div>
+        <div class="name">DICOM INPUT</div>
+        <div class="desc">Multiphasic CT, pre &amp; post-TACE NIfTI</div>
+      </div>
+      <div class="pipeline-step">
+        <div class="icon">⚙️</div>
+        <div class="name">PREPROCESS</div>
+        <div class="desc">HU norm −17→200, resampling 1.5×1.5×2 mm</div>
+      </div>
+      <div class="pipeline-step">
+        <div class="icon">🫀</div>
+        <div class="name">LIVER ROI</div>
+        <div class="desc">ResUnet: residual encoder-decoder localization</div>
+      </div>
+      <div class="pipeline-step">
+        <div class="icon">🔬</div>
+        <div class="name">TUMOR SEG</div>
+        <div class="desc">nnU-Net within ResUnet liver ROI</div>
+      </div>
+      <div class="pipeline-step">
+        <div class="icon">🕸️</div>
+        <div class="name">CONNECTOME</div>
+        <div class="desc">Hepato-connectome graph construction</div>
+      </div>
+      <div class="pipeline-step">
+        <div class="icon">📈</div>
+        <div class="name">PREDICTION</div>
+        <div class="desc">CR / PR / SD / PD via Transformer</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- OBJECTIVES -->
+  <div class="obj-box" style="margin-bottom:2rem">
+    <h3>Project Objectives</h3>
+    <ol>
+      <li>Implement a two-stage deep learning pipeline using <strong>ResUnet</strong> for liver ROI extraction and <strong>nnU-Net</strong> for tumor segmentation in multiphasic CT.</li>
+      <li>Model the spatial relationship between tumor, liver parenchyma, portal vein, and aorta via a patient-specific <strong>Hepato-Connectome graph</strong>.</li>
+      <li>Incorporate vessel proximity features and lipiodol HU thresholding to isolate viable post-TACE tumor regions.</li>
+      <li>Use a <strong>Longitudinal Transformer</strong> with temporal positional embeddings to capture disease progression over serial imaging time-points.</li>
+      <li>Classify treatment response per <strong>mRECIST criteria</strong> (Complete / Partial Response, Stable / Progressive Disease) with ≥94% accuracy.</li>
+      <li>Provide reproducible, objective quantitative imaging biomarkers to support clinical decision-making in HCC management.</li>
+    </ol>
+  </div>
+
+  <!-- INFO CARDS -->
+  <div class="info-grid">
+    <div class="info-card">
+      <h3>About HCC &amp; TACE</h3>
+      <p>
+        Hepatocellular Carcinoma (HCC) accounts for 75–85% of primary liver cancers worldwide and
+        is a leading cause of cancer-related mortality. Transarterial Chemoembolization (TACE) is the
+        standard locoregional therapy for intermediate-stage HCC, delivering chemotherapy directly
+        to tumor feeders while occluding blood supply to induce tumour necrosis. Post-TACE evaluation
+        is challenging due to lipiodol deposition artifacts and irregular enhancement patterns
+        making manual mRECIST assessment highly observer-dependent.
+      </p>
+    </div>
+    <div class="info-card">
+      <h3>ResUnet Architecture</h3>
+      <ul>
+        <li>Residual encoder-decoder with skip connections</li>
+        <li>Overcomes vanishing gradients in deep 3D networks</li>
+        <li>Stage 1: Full-volume liver ROI localization from abdominal CT</li>
+        <li>DSC 0.89 · Accuracy 95% · AUROC 0.91 on TCIA dataset</li>
+        <li>Hierarchical two-stage strategy minimises false positives from neighbouring organs</li>
+        <li>Output liver mask re-projected to full CT coordinate space</li>
+      </ul>
+    </div>
+    <div class="info-card">
+      <h3>Vessel-Aware Modeling</h3>
+      <ul>
+        <li>Portal vein &amp; aorta segmented as spatial anatomical priors</li>
+        <li>Tumor-to-vessel proximity distances computed per patient</li>
+        <li>Hepato-Connectome graph: tumor, parenchyma, vessels → nodes</li>
+        <li>Spatial distances &amp; temporal deltas encoded as graph edges</li>
+        <li>HepatoGAT + Longitudinal Transformer: 94.3% response accuracy</li>
+      </ul>
+    </div>
+    <div class="info-card">
+      <h3>Dataset (TCIA HCC-TACE-Seg)</h3>
+      <ul>
+        <li>105 HCC patients treated 2002–2012 at TCIA</li>
+        <li>51,968 axial CT slices across 677 CT series</li>
+        <li>Pre &amp; post-TACE contrast-enhanced multiphasic CT</li>
+        <li>Expert-annotated liver, tumor &amp; portal vein masks</li>
+        <li>mRECIST ground-truth labels: CR, PR, SD, PD</li>
+      </ul>
+    </div>
+    <div class="info-card">
+      <h3>Post-TACE Viable Tumor Analysis</h3>
+      <ul>
+        <li>Lipiodol HU thresholding (>200 HU) excludes necrotic regions</li>
+        <li>Baseline (pre-TACE) spatial priors registered to follow-up</li>
+        <li>Residual viable tumor isolated from treatment necrosis</li>
+        <li>Volumetric assessment outperforms 1D mRECIST diameter metrics</li>
+        <li>Temporal delta features track necrosis fraction over serial scans</li>
+      </ul>
+    </div>
+    <div class="info-card">
+      <h3>Key Results Summary</h3>
+      <ul>
+        <li>ResUnet liver segmentation: DSC 0.89, Acc 95%, AUROC 0.91</li>
+        <li>nnU-Net tumour segmentation: DSC 0.86, Acc 92%, AUROC 0.87</li>
+        <li>Random Forest response prediction: 92% accuracy, AUC 0.91</li>
+        <li>Integrated HepatoGAT + Transformer: <strong style="color:var(--accent2)">94.3% accuracy</strong></li>
+        <li>AUC-ROC 0.93 · F1-Score 0.91 · Best-in-class ablation</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<!-- ═══════════════════ SEGMENTATION ═══════════════════ -->
+<section id="segment">
+  <div class="upload-wrap">
+    <div class="section-head" style="margin-bottom:1.5rem">ResUnet Live Segmentation</div>
+
+    <div class="drop-zone" id="dropZone" onclick="document.getElementById('fileInput').click()">
+      <div class="drop-icon">🫁</div>
+      <div class="drop-title">Drop NIfTI CT File Here</div>
+      <div class="drop-hint">Accepts .nii or .nii.gz &nbsp;·&nbsp; HU range −17 to 200 &nbsp;·&nbsp; 1.5×1.5×2 mm spacing</div>
+      <div class="file-chosen" id="fileChosen"></div>
+    </div>
+    <input type="file" id="fileInput" accept=".nii,.nii.gz">
+
+    <button class="btn-run" id="btnRun" onclick="runSegmentation()" disabled>
+      ⚡ RUN ResUnet SEGMENTATION
+    </button>
+
+    <div class="progress-wrap" id="progressWrap">
+      <div class="progress-bar-track">
+        <div class="progress-bar-fill" id="progressFill"></div>
+      </div>
+      <div class="progress-label" id="progressLabel">Initialising ResUnet model…</div>
+    </div>
+
+    <div class="err-box" id="errBox"></div>
+  </div>
+
+  <div class="results-wrap" id="resultsWrap" style="display:none">
+    <div class="section-head">ResUnet Segmentation Results</div>
+    <div class="result-stats" id="resultStats"></div>
+    <div class="section-head" style="margin-bottom:1rem">Axial Slice Visualisations</div>
+    <div class="slice-grid" id="sliceGrid"></div>
+  </div>
+</section>
+
+<!-- ═══════════════════ PROJECT INFO ═══════════════════ -->
+<section id="about">
+  <div class="about-wrap">
+
+    <div class="about-hero-title">
+      Automated Longitudinal Analysis of Post-TACE<br>Hepatocellular Carcinoma
+    </div>
+    <div class="about-sub-title">
+      ResUnet Deep Segmentation &amp; Graph-Based Longitudinal Transformer
+    </div>
+
+    <!-- ABSTRACT -->
+    <div class="section-head">Abstract</div>
+    <div class="abstract-box">
+      <p>
+        Hepatocellular carcinoma (HCC) is one of the leading causes of cancer-related mortality worldwide.
+        For patients at intermediate stage, Transarterial Chemoembolization (TACE) is the standard
+        locoregional treatment modality. Post-treatment evaluation remains challenging due to irregular
+        enhancement patterns, lipiodol deposition artifacts, and significant inter-observer variability
+        in manual mRECIST assessment.
+      </p>
+      <br>
+      <p>
+        This project proposes a comprehensive <strong style="color:var(--text)">vessel-aware longitudinal imaging framework</strong>
+        that integrates <strong style="color:var(--text)">ResUnet-based liver localization</strong>,
+        <strong style="color:var(--text)">nnU-Net tumor segmentation</strong>, a
+        <strong style="color:var(--text)">Hepato-Connectome graph representation</strong>, and a
+        <strong style="color:var(--text)">Longitudinal Transformer</strong> to predict disease evolution
+        and classify treatment response (CR, PR, SD, PD) — delivering reproducible, objective
+        post-TACE monitoring and clinical decision support for HCC management.
+        The integrated pipeline achieves <strong style="color:var(--accent2)">94.3% response prediction accuracy</strong>
+        with an AUC-ROC of 0.93 and F1-Score of 0.91 on the TCIA HCC-TACE-Seg dataset (105 patients, 677 CT series).
+      </p>
+    </div>
+
+    <!-- TEAM -->
+    <div class="section-head">Project Team</div>
+    <div class="team-grid">
+      <div class="team-card">
+        <div class="avatar">R</div>
+        <div class="tname">Rithika Sena Jyothula</div>
+        <div class="tid">RA2211013010014</div>
+      </div>
+      <div class="team-card">
+        <div class="avatar">G</div>
+        <div class="tname">Gayathri S.H</div>
+        <div class="tid">RA2211013010038</div>
+      </div>
+      <div class="team-card">
+        <div class="avatar">L</div>
+        <div class="tname">Lata Samariya</div>
+        <div class="tid">RA2211013010047</div>
+      </div>
+    </div>
+
+    <!-- GUIDE -->
+    <div class="guide-box">
+      <strong>Project Guide:</strong> Dr. Nijisha Shajil — Assistant Professor, Department of Biomedical Engineering<br>
+      <strong>Head of Department:</strong> Dr. U. Snekhalatha<br>
+      <strong>Institution:</strong> SRM Institute of Science and Technology, Kattankulathur<br>
+      College of Engineering &amp; Technology &nbsp;·&nbsp; B.Tech Biomedical Engineering &nbsp;·&nbsp; May 2026
+    </div>
+
+    <!-- ABLATION TABLE -->
+    <div class="section-head">Model Performance — Ablation Study</div>
+    <table class="metrics-table">
+      <thead>
+        <tr>
+          <th>MODEL CONFIGURATION</th>
+          <th>ACCURACY (%)</th>
+          <th>AUC-ROC</th>
+          <th>F1-SCORE</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>Tumor Statistics Only (Baseline)</td>
+          <td>71.2</td><td>0.74</td><td>0.68</td>
+        </tr>
+        <tr>
+          <td>Vessel-Aware Static Graph</td>
+          <td>78.5</td><td>0.81</td><td>0.76</td>
+        </tr>
+        <tr>
+          <td>Random Forest (Longitudinal Features)</td>
+          <td>92.0</td><td>0.91</td><td>0.88</td>
+        </tr>
+        <tr class="best">
+          <td>HepatoGAT + Longitudinal Transformer ✦</td>
+          <td>94.3</td><td>0.93</td><td>0.91</td>
+        </tr>
+      </tbody>
+    </table>
+
+    <!-- SEGMENTATION TABLE -->
+    <div class="section-head">Segmentation Model Comparison</div>
+    <table class="metrics-table">
+      <thead>
+        <tr>
+          <th>MODEL</th><th>TASK</th>
+          <th>DICE (DSC)</th><th>ACCURACY (%)</th><th>AUROC</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr class="best">
+          <td>ResUnet (Residual Encoder-Decoder)</td>
+          <td>Liver ROI Segmentation</td>
+          <td>0.89</td><td>95.0</td><td>0.91</td>
+        </tr>
+        <tr>
+          <td>nnU-Net</td>
+          <td>Tumor Segmentation (within Liver ROI)</td>
+          <td>0.86</td><td>92.0</td><td>0.87</td>
+        </tr>
+      </tbody>
+    </table>
+
+    <!-- METHODOLOGY CARDS -->
+    <div class="section-head">Methodology Highlights</div>
+    <div class="info-grid" style="padding:0 0 2rem; max-width:100%">
+      <div class="info-card">
+        <h3>Two-Stage Segmentation</h3>
+        <ul>
+          <li>Stage 1 — ResUnet: extract liver ROI from full abdominal CT volume</li>
+          <li>Stage 2 — nnU-Net: segment tumour exclusively within liver ROI</li>
+          <li>Hierarchical approach reduces false positives from adjacent organs</li>
+          <li>Predicted masks re-projected to full CT coordinate space</li>
+        </ul>
+      </div>
+      <div class="info-card">
+        <h3>Hepato-Connectome Graph</h3>
+        <ul>
+          <li>Nodes: tumour regions, liver parenchyma, portal vein, aorta</li>
+          <li>Edges: spatial Euclidean distances &amp; vessel proximity scores</li>
+          <li>Patient-specific anatomical graph captures unique vascular anatomy</li>
+          <li>Graph embeddings (HepatoGAT) fed to Longitudinal Transformer</li>
+        </ul>
+      </div>
+      <div class="info-card">
+        <h3>Post-TACE Viable Tumor Mask</h3>
+        <ul>
+          <li>Baseline (pre-TACE) tumour mask registered as spatial prior</li>
+          <li>HU thresholding (>200 HU) masks out lipiodol deposition</li>
+          <li>Viable tumour isolated from treated necrotic core</li>
+          <li>Volumetric necrosis ratio tracked across serial time-points</li>
+        </ul>
+      </div>
+      <div class="info-card">
+        <h3>Longitudinal Transformer</h3>
+        <ul>
+          <li>2 stacked encoder layers, 128-dim embedding, 4 attention heads</li>
+          <li>Feed-forward dim 256, GELU activation, dropout 0.2</li>
+          <li>Learnable temporal positional embeddings per scan time-point</li>
+          <li>Mean-pooled representation → FC layer for CR/PR/SD/PD output</li>
+        </ul>
+      </div>
+    </div>
+
+    <!-- KEYWORDS -->
+    <div class="section-head">Keywords</div>
+    <div class="hero-chips" style="margin:0">
+      <span class="chip">Hepatocellular Carcinoma</span>
+      <span class="chip">TACE</span>
+      <span class="chip">ResUnet</span>
+      <span class="chip">Liver Segmentation</span>
+      <span class="chip">Tumor Segmentation</span>
+      <span class="chip">Vessel-Aware Modelling</span>
+      <span class="chip">Graph Neural Network</span>
+      <span class="chip">mRECIST</span>
+      <span class="chip">Longitudinal Analysis</span>
+      <span class="chip">Deep Learning</span>
+      <span class="chip">Biomedical Imaging</span>
+    </div>
+
+  </div>
+</section>
+
+<footer>
+  HepatoScan AI &nbsp;·&nbsp; SRM Institute of Science &amp; Technology &nbsp;·&nbsp; Biomedical Engineering &nbsp;·&nbsp; 2026
+  &nbsp;|&nbsp; ResUnet Liver &amp; Tumour Segmentation &nbsp;·&nbsp; Post-TACE HCC Monitoring
+</footer>
+
+<script>
+// ── TAB SWITCHING ────────────────────────────────────────────────────────────
+function showTab(id, btn) {
+  document.querySelectorAll('section').forEach(s => s.classList.remove('active'));
+  document.querySelectorAll('.nav-tabs button').forEach(b => b.classList.remove('active'));
+  document.getElementById(id).classList.add('active');
+  btn.classList.add('active');
+}
+
+// ── FILE HANDLING ─────────────────────────────────────────────────────────────
+const fileInput  = document.getElementById('fileInput');
+const dropZone   = document.getElementById('dropZone');
+const fileChosen = document.getElementById('fileChosen');
+const btnRun     = document.getElementById('btnRun');
+
+fileInput.addEventListener('change', () => {
+  if (fileInput.files.length) {
+    fileChosen.textContent = '📄 ' + fileInput.files[0].name;
+    btnRun.disabled = false;
+  }
+});
+
+dropZone.addEventListener('dragover', e => {
+  e.preventDefault(); dropZone.classList.add('drag-over');
+});
+dropZone.addEventListener('dragleave', () => dropZone.classList.remove('drag-over'));
+dropZone.addEventListener('drop', e => {
+  e.preventDefault(); dropZone.classList.remove('drag-over');
+  const files = e.dataTransfer.files;
+  if (files.length) {
+    const dt = new DataTransfer();
+    dt.items.add(files[0]);
+    fileInput.files = dt.files;
+    fileChosen.textContent = '📄 ' + files[0].name;
+    btnRun.disabled = false;
+  }
+});
+
+// ── PROGRESS ─────────────────────────────────────────────────────────────────
+let progressTimer = null;
+const STEPS = [
+  [8,  "Loading NIfTI volume…"],
+  [20, "Applying preprocessing transforms…"],
+  [35, "ResUnet: extracting liver ROI…"],
+  [55, "ResUnet: running residual inference…"],
+  [72, "nnU-Net: segmenting tumour within ROI…"],
+  [84, "Computing volumetric statistics…"],
+  [93, "Rendering axial slice visualisations…"],
+  [97, "Finalising results…"],
+];
+
+function startProgress() {
+  const fill  = document.getElementById('progressFill');
+  const label = document.getElementById('progressLabel');
+  document.getElementById('progressWrap').style.display = 'block';
+  let i = 0;
+  progressTimer = setInterval(() => {
+    if (i < STEPS.length) {
+      fill.style.width  = STEPS[i][0] + '%';
+      label.textContent = STEPS[i][1];
+      i++;
+    }
+  }, 950);
+}
+
+function stopProgress(success) {
+  clearInterval(progressTimer);
+  const fill  = document.getElementById('progressFill');
+  const label = document.getElementById('progressLabel');
+  fill.style.width  = success ? '100%' : '0%';
+  label.textContent = success ? '✓ ResUnet segmentation complete!' : '✗ Error during inference';
+}
+
+// ── RUN SEGMENTATION ──────────────────────────────────────────────────────────
+async function runSegmentation() {
+  const errBox = document.getElementById('errBox');
+  errBox.style.display = 'none';
+  document.getElementById('resultsWrap').style.display = 'none';
+
+  if (!fileInput.files.length) return;
+  btnRun.disabled = true;
+  startProgress();
+
+  const fd = new FormData();
+  fd.append('file', fileInput.files[0]);
+
+  try {
+    const res  = await fetch('/predict', { method: 'POST', body: fd });
+    const data = await res.json();
+    stopProgress(data.success);
+
+    if (!data.success) {
+      errBox.textContent = '⚠ ' + (data.error || 'Unknown error');
+      errBox.style.display = 'block';
+    } else {
+      renderResults(data);
+    }
+  } catch (e) {
+    stopProgress(false);
+    errBox.textContent = '⚠ Network error: ' + e.message;
+    errBox.style.display = 'block';
+  } finally {
+    btnRun.disabled = false;
+  }
+}
+
+// ── RENDER RESULTS ────────────────────────────────────────────────────────────
+function renderResults(data) {
+  const stats    = data.stats;
+  const detected = stats.tumor_detected;
+
+  document.getElementById('resultStats').innerHTML = `
+    <div class="r-stat">
+      <div class="rv ${detected ? 'danger' : 'safe'}">${detected ? '⚠ YES' : '✓ NO'}</div>
+      <div class="rl">TUMOR DETECTED</div>
+    </div>
+    <div class="r-stat">
+      <div class="rv">${stats.liver_volume_cc}</div>
+      <div class="rl">LIVER VOLUME (cc)</div>
+    </div>
+    <div class="r-stat">
+      <div class="rv ${detected ? 'danger' : ''}">${stats.tumor_volume_cc}</div>
+      <div class="rl">TUMOR VOLUME (cc)</div>
+    </div>
+    <div class="r-stat">
+      <div class="rv">${stats.slices_with_tumor}</div>
+      <div class="rl">SLICES WITH TUMOR</div>
+    </div>
+    <div class="r-stat">
+      <div class="rv">${data.best_slice}</div>
+      <div class="rl">BEST SLICE INDEX</div>
+    </div>
+    <div class="r-stat">
+      <div class="rv">${stats.tumor_voxels.toLocaleString()}</div>
+      <div class="rl">TUMOR VOXELS</div>
+    </div>
+  `;
+
+  const grid = document.getElementById('sliceGrid');
+  grid.innerHTML = '';
+  data.images.forEach((b64, i) => {
+    const card = document.createElement('div');
+    card.className = 'slice-card';
+    card.innerHTML = `
+      <img src="data:image/png;base64,${b64}" loading="lazy" alt="ResUnet segmentation slice ${i+1}">
+      <div class="legend">
+        <span><div class="dot" style="background:#2ed966"></div> Liver (ResUnet)</span>
+        <span><div class="dot" style="background:#ff3838"></div> Tumour</span>
+      </div>
+    `;
+    grid.appendChild(card);
+  });
+
+  const wrap = document.getElementById('resultsWrap');
+  wrap.style.display = 'block';
+  wrap.scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+</script>
+</body>
+</html>
